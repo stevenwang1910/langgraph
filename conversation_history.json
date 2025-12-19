@@ -1,0 +1,9 @@
+{
+  "conversation_history": [
+    {
+      "user": "你好",
+      "bot": "对不起，我们目前没有您咨询的商品。请您咨询其他商品，我会尽力为您提供帮助！"
+    }
+  ],
+  "consulted_products": []
+}
