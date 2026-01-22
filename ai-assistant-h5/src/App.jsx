@@ -75,43 +75,49 @@ function App() {
                 setThinking(data.content);
               } else if (data.type === 'answer') {
                 assistantMessage += data.content;
-                // 更新消息列表，确保只添加一次助手消息
-                const updatedMessages = [...messages, newMessage];
-                const existingAssistantIndex = updatedMessages.findIndex(
-                  msg => msg.role === 'assistant' && msg.isStreaming
-                );
-                
-                if (existingAssistantIndex >= 0) {
-                  updatedMessages[existingAssistantIndex] = {
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: true
-                  };
-                } else {
-                  updatedMessages.push({
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: true
-                  });
-                }
-                
-                setMessages(updatedMessages);
+                // 更新消息列表，使用函数式更新确保获取最新状态
+                setMessages(prevMessages => {
+                  // 检查是否已经有流式助手消息
+                  const existingAssistantIndex = prevMessages.findIndex(
+                    msg => msg.role === 'assistant' && msg.isStreaming
+                  );
+                  
+                  if (existingAssistantIndex >= 0) {
+                    // 更新现有助手消息
+                    const updatedMessages = [...prevMessages];
+                    updatedMessages[existingAssistantIndex] = {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: true
+                    };
+                    return updatedMessages;
+                  } else {
+                    // 添加新的助手消息
+                    return [...prevMessages, {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: true
+                    }];
+                  }
+                });
               } else if (data.type === 'end') {
                 // 流式结束，更新助手消息状态
-                const updatedMessages = [...messages, newMessage];
-                const existingAssistantIndex = updatedMessages.findIndex(
-                  msg => msg.role === 'assistant' && msg.isStreaming
-                );
-                
-                if (existingAssistantIndex >= 0) {
-                  updatedMessages[existingAssistantIndex] = {
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: false
-                  };
-                }
-                
-                setMessages(updatedMessages);
+                setMessages(prevMessages => {
+                  const existingAssistantIndex = prevMessages.findIndex(
+                    msg => msg.role === 'assistant' && msg.isStreaming
+                  );
+                  
+                  if (existingAssistantIndex >= 0) {
+                    const updatedMessages = [...prevMessages];
+                    updatedMessages[existingAssistantIndex] = {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: false
+                    };
+                    return updatedMessages;
+                  }
+                  return prevMessages;
+                });
                 setIsStreaming(false);
                 setThinking('');
               }
