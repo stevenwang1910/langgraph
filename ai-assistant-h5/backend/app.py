@@ -25,7 +25,7 @@ class State(TypedDict):
     thinking: str
 
 # 定义LLM节点
-def llm_node(state: State):
+async def llm_node(state: State):
     model_name = state.get("model", "qwen3:0.6b")
     llm = OllamaLLM(model=model_name)
     
@@ -47,8 +47,8 @@ Then, provide your final answer.
     messages = state.get("messages", [])
     full_prompt = prompt + "\n" + "\n".join([f"{msg['role']}: {msg['content']}" for msg in messages])
     
-    # 生成回答
-    response = llm.invoke(full_prompt)
+    # 生成回答（使用异步版本）
+    response = await llm.ainvoke(full_prompt)
     
     # 解析思考过程和最终回答
     thinking = ""
@@ -62,7 +62,10 @@ Then, provide your final answer.
             thinking = thinking_part
             final_answer = final_answer_part
     else:
+        # 如果没有按照格式生成，使用整个响应作为最终答案
         final_answer = response
+        # 为思考过程生成默认内容
+        thinking = "Processing the user's request and formulating a response..."
     
     return {
         "messages": messages + [{"role": "assistant", "content": final_answer}],
@@ -81,7 +84,17 @@ async def get_models():
     try:
         import ollama
         models = ollama.list()
-        return {"models": [model["name"] for model in models["models"]]}
+        # 检查返回数据结构
+        if "models" in models:
+            # 尝试获取模型名称，处理不同的属性名
+            model_names = []
+            for model in models["models"]:
+                if "name" in model:
+                    model_names.append(model["name"])
+                elif "model" in model:
+                    model_names.append(model["model"])
+            return {"models": model_names}
+        return {"models": []}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting models: {str(e)}")
 
@@ -94,8 +107,8 @@ async def chat(request: Request):
         model = data.get("model", "qwen3:0.6b")
         
         async def event_stream():
-            # 执行图
-            result = graph.invoke({"messages": messages, "model": model})
+            # 执行图（使用异步版本避免阻塞）
+            result = await graph.ainvoke({"messages": messages, "model": model})
             
             # 发送思考过程
             yield f"data: {json.dumps({"type": "thinking", "content": result["thinking"]})}\n\n"
