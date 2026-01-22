@@ -25,7 +25,7 @@ class State(TypedDict):
     thinking: str
 
 # 定义LLM节点
-def llm_node(state: State):
+async def llm_node(state: State):
     model_name = state.get("model", "qwen3:0.6b")
     llm = OllamaLLM(model=model_name)
     
@@ -45,10 +45,18 @@ Then, provide your final answer.
     
     # 构建消息
     messages = state.get("messages", [])
-    full_prompt = prompt + "\n" + "\n".join([f"{msg['role']}: {msg['content']}" for msg in messages])
+    # 只使用最新的用户消息
+    if messages:
+        last_message = messages[-1]
+        if last_message['role'] == 'user':
+            full_prompt = prompt + "\nUser: " + last_message['content']
+        else:
+            full_prompt = prompt + "\n" + "\n".join([f"{msg['role']}: {msg['content']}" for msg in messages])
+    else:
+        full_prompt = prompt
     
     # 生成回答
-    response = llm.invoke(full_prompt)
+    response = await llm.ainvoke(full_prompt)
     
     # 解析思考过程和最终回答
     thinking = ""
@@ -81,7 +89,7 @@ async def get_models():
     try:
         import ollama
         models = ollama.list()
-        return {"models": [model["name"] for model in models["models"]]}
+        return {"models": [model.model for model in models.models]}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error getting models: {str(e)}")
 
@@ -95,7 +103,7 @@ async def chat(request: Request):
         
         async def event_stream():
             # 执行图
-            result = graph.invoke({"messages": messages, "model": model})
+            result = await graph.ainvoke({"messages": messages, "model": model})
             
             # 发送思考过程
             yield f"data: {json.dumps({"type": "thinking", "content": result["thinking"]})}\n\n"
