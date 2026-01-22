@@ -47,10 +47,14 @@ function App() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          messages: [...messages, newMessage],
+          messages: [{ role: 'user', content: input }],
           model: selectedModel
         }),
       });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
@@ -65,58 +69,72 @@ function App() {
 
         for (const line of lines) {
           if (line.startsWith('data: ')) {
-            const dataStr = line.slice(6);
+            const dataStr = line.slice(6).trim();
             if (dataStr === '[DONE]') break;
+            if (!dataStr) continue;
             
             try {
               const data = JSON.parse(dataStr);
               
+              console.log('Received data:', data);
+              
               if (data.type === 'thinking') {
                 setThinking(data.content);
+                console.log('Thinking:', data.content);
               } else if (data.type === 'answer') {
                 assistantMessage += data.content;
-                // 更新消息列表，确保只添加一次助手消息
-                const updatedMessages = [...messages, newMessage];
-                const existingAssistantIndex = updatedMessages.findIndex(
-                  msg => msg.role === 'assistant' && msg.isStreaming
-                );
+                console.log('Answer chunk:', data.content);
+                console.log('Full answer so far:', assistantMessage);
                 
-                if (existingAssistantIndex >= 0) {
-                  updatedMessages[existingAssistantIndex] = {
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: true
-                  };
-                } else {
-                  updatedMessages.push({
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: true
-                  });
-                }
-                
-                setMessages(updatedMessages);
+                // 更新消息列表
+                setMessages(prevMessages => {
+                  const existingAssistantIndex = prevMessages.findIndex(
+                    msg => msg.role === 'assistant' && msg.isStreaming
+                  );
+                  
+                  if (existingAssistantIndex >= 0) {
+                    const updated = [...prevMessages];
+                    updated[existingAssistantIndex] = {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: true
+                    };
+                    console.log('Updating existing assistant message');
+                    return updated;
+                  } else {
+                    console.log('Adding new assistant message');
+                    return [...prevMessages, {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: true
+                    }];
+                  }
+                });
               } else if (data.type === 'end') {
+                console.log('Streaming ended');
                 // 流式结束，更新助手消息状态
-                const updatedMessages = [...messages, newMessage];
-                const existingAssistantIndex = updatedMessages.findIndex(
-                  msg => msg.role === 'assistant' && msg.isStreaming
-                );
-                
-                if (existingAssistantIndex >= 0) {
-                  updatedMessages[existingAssistantIndex] = {
-                    role: 'assistant',
-                    content: assistantMessage,
-                    isStreaming: false
-                  };
-                }
-                
-                setMessages(updatedMessages);
+                setMessages(prevMessages => {
+                  const existingAssistantIndex = prevMessages.findIndex(
+                    msg => msg.role === 'assistant' && msg.isStreaming
+                  );
+                  
+                  if (existingAssistantIndex >= 0) {
+                    const updated = [...prevMessages];
+                    updated[existingAssistantIndex] = {
+                      role: 'assistant',
+                      content: assistantMessage,
+                      isStreaming: false
+                    };
+                    return updated;
+                  }
+                  return prevMessages;
+                });
                 setIsStreaming(false);
                 setThinking('');
               }
             } catch (error) {
               console.error('Error parsing SSE data:', error);
+              console.error('Raw data:', dataStr);
             }
           }
         }
